@@ -135,15 +135,36 @@ A release is a git tag. Pushing a tag requires write access, so only
 maintainers can make one (a pull request from a fork can never bring a tag
 with it).
 
+### Version scheme
+
+Versions are [SemVer](https://semver.org) written so they are also valid
+[PEP 440](https://peps.python.org/pep-0440/):
+
+| Stage | `__version__` / tag | PyPI shows |
+|---|---|---|
+| beta | `1.0.0-beta.1`, `1.0.0-beta.2`, ... | `1.0.0b1` (pre-release) |
+| release candidate | `1.0.0-rc.1`, ... | `1.0.0rc1` (pre-release) |
+| stable | `1.0.0` | `1.0.0` |
+
+The hyphen is load-bearing: the release workflow marks any tag containing `-`
+as a GitHub pre-release and keeps the `latest` image tag off it, and the image
+tag needs a SemVer string. The Python spelling (`1.0.0b1`) has no hyphen and
+would ship as a stable release, so it is never used. `pip install huntx` skips
+pre-releases; `pip install --pre huntx` takes them.
+
+### Steps
+
 1. Raise `__version__` in `src/huntx/__init__.py` (its only source) and merge
    that through an ordinary PR.
 2. Tag the merge commit and push the tag:
    ```
-   git tag -s v0.2.0 -m "v0.2.0"
-   git push origin v0.2.0
+   git tag -s v1.0.0-beta.1 -m "v1.0.0-beta.1"
+   git push origin v1.0.0-beta.1
    ```
 3. On the tag, `.github/workflows/release.yml` verifies it matches
    `__version__`, runs the suite, builds the wheel and sdist, uploads them to
    PyPI with Trusted Publishing (the `pypi` environment), and creates a GitHub
-   Release with notes grouped according to `.github/release.yml`. A tag with a
-   pre-release suffix (`v0.2.0-rc1`) produces a pre-release.
+   Release with notes grouped according to `.github/release.yml`. Release tags
+   are protected: once pushed, a `v*` tag cannot be moved or deleted, and PyPI
+   never accepts the same version twice - a botched release is fixed with the
+   next number.

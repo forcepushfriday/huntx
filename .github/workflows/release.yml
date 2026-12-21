@@ -64,7 +64,7 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
 
       # Grouped notes come from .github/release.yml; a pre-release suffix on the
-      # tag (v1.2.0-rc1) publishes a pre-release.
+      # tag (v1.0.0-beta.1, v1.0.0-rc.1) publishes a pre-release.
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,7 +96,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # Version tag from the git tag (v1.7.0 -> 1.7.0); 'latest' only on a final
-      # release, never on a pre-release (v1.7.0-rc1).
+      # release, never on a pre-release (v1.0.0-beta.1).
       - name: Image tags
         id: meta
         uses: docker/metadata-action@v6
