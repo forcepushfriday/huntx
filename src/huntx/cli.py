@@ -212,7 +212,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         return 2
     from .server import create_app
 
-    app = create_app(root=args.root, only=args.only)
+    app = create_app(root=args.root, only=args.only, host=args.host)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 

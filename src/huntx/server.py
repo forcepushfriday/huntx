@@ -25,7 +25,14 @@ from . import queries
 from .project import discover, get_project
 
 if TYPE_CHECKING:
+    from mcp.server.transport_security import TransportSecuritySettings
+
     from .graph import Store
+
+# Names a browser can reach this process by when it listens on loopback only.
+_LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
+# Bind addresses that mean "every interface": no single name to pin.
+_WILDCARD = ("0.0.0.0", "::", "")
 
 
 def _events_start(store: Store, after: int) -> int:
@@ -152,7 +159,36 @@ def _oast_poll_loop(
             pass  # the loop survives everything; the next round retries
 
 
-def create_app(root: Path | None = None, only: str | None = None) -> FastAPI:
+def _mcp_transport_security(host: str) -> TransportSecuritySettings:
+    """Host/Origin pinning for /mcp, derived from the address serve binds.
+
+    The MCP SDK pins Host to loopback unless told otherwise, so `serve --host
+    <lan ip>` answered every LAN client with 421. Pinning to the bound name
+    keeps DNS rebinding out (a rebound name still arrives with its own Host)
+    while the address the operator chose works. A wildcard bind has no single
+    name to pin - the operator opened every interface - so the check is off.
+    """
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    if host in _WILDCARD:
+        return TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    bound = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    names = dict.fromkeys((*_LOOPBACK, bound))  # ordered, deduplicated
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[h for n in names for h in (n, f"{n}:*")],
+        allowed_origins=[
+            o
+            for n in names
+            for s in ("http", "https")
+            for o in (f"{s}://{n}", f"{s}://{n}:*")
+        ],
+    )
+
+
+def create_app(
+    root: Path | None = None, only: str | None = None, host: str = "127.0.0.1"
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Restart recovery: no pending/running retest survives the process
@@ -671,7 +707,11 @@ def create_app(root: Path | None = None, only: str | None = None) -> FastAPI:
     from .mcp_server import create_server
 
     mcp = create_server(root=root, only=only)
-    mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True)
+    mcp_app = mcp.streamable_http_app(
+        streamable_http_path="/mcp",
+        stateless_http=True,
+        transport_security=_mcp_transport_security(host),
+    )
     app.state.mcp = mcp
     app.state.mcp_session_manager = getattr(mcp, "session_manager", None)
     app.mount("/", mcp_app)

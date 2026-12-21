@@ -171,6 +171,56 @@ def test_mcp_endpoint_is_mounted(client):
     assert "huntx" in r.text
 
 
+_INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "test", "version": "0"},
+    },
+}
+
+
+def _mcp_status(tmp_path, bind: str, host_header: str, origin: str = "") -> int:
+    """POST initialize to /mcp of an app bound to `bind`, as `host_header`."""
+    from fastapi.testclient import TestClient
+
+    headers = {"Accept": "application/json, text/event-stream", "Host": host_header}
+    if origin:
+        headers["Origin"] = origin
+    with TestClient(create_app(root=tmp_path, host=bind)) as c:
+        return c.post("/mcp", json=_INITIALIZE, headers=headers).status_code
+
+
+@pytest.mark.parametrize(
+    ("bind", "host_header"),
+    [
+        ("192.168.1.15", "192.168.1.15:8733"),  # the LAN address serve binds
+        ("192.168.1.15", "192.168.1.15"),  # default port, no :port in Host
+        ("192.168.1.15", "127.0.0.1:8733"),  # loopback still works on the box
+        ("flux.lan", "flux.lan:8733"),  # a bound hostname
+        ("fd00::15", "[fd00::15]:8733"),  # IPv6 binds compare bracketed
+        ("127.0.0.1", "localhost:8733"),
+        ("0.0.0.0", "anything.example:8733"),  # wildcard: no name to pin
+    ],
+)
+def test_mcp_accepts_the_address_serve_binds(tmp_path, bind, host_header):
+    # serve --host <lan ip> answered every LAN client 421: the SDK pins Host
+    # to loopback unless the bound address is passed through.
+    assert _mcp_status(tmp_path, bind, host_header) == 200
+
+
+@pytest.mark.parametrize("bind", ["127.0.0.1", "192.168.1.15"])
+def test_mcp_refuses_a_rebound_host(tmp_path, bind):
+    # DNS rebinding: an attacker's name resolving to this box still arrives
+    # with the attacker's Host and Origin - pinning refuses both.
+    assert _mcp_status(tmp_path, bind, "evil.example:8733") == 421
+    origin = "http://evil.example"
+    assert _mcp_status(tmp_path, bind, f"{bind}:8733", origin=origin) == 403
+
+
 def test_mcp_tools_share_the_store(app):
     import asyncio
 
