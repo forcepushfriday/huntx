@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/huntx/"><img alt="PyPI" src="https://img.shields.io/pypi/v/huntx?color=e8a33d"></a>
-  <a href="https://pypi.org/project/huntx/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/huntx"></a>
+  <a href="https://pypi.org/project/huntx/"><img alt="PyPI" src="https://img.shields.io/pypi/v/huntx?color=e8a33d&cacheSeconds=3600"></a>
+  <a href="https://pypi.org/project/huntx/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/huntx?cacheSeconds=3600"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
 </p>
 
