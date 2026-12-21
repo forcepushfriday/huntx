@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+web/node_modules/
+# the UI bundle is generated into here at wheel-build time (hatch_build.py),
+# never committed - see AGENTS.md "Web UI"
+src/huntx/web/
+
+# test/coverage artifacts
+.coverage
+htmlcov/

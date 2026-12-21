@@ -1,0 +1,116 @@
+name: Release
+
+# A release is a tag. Pushing a tag needs write access, so only maintainers can
+# cut one - a fork PR can never carry a tag in. This builds both artifacts
+# (wheel + sdist), publishes them to PyPI via Trusted Publishing (OIDC, so no
+# token is stored anywhere), and publishes a GitHub Release with notes grouped
+# by .github/release.yml. It then builds the container image and pushes it to
+# GHCR, authenticated by the job's built-in GITHUB_TOKEN - again no stored
+# secret - but only after the release job passed, so the image tracks a release
+# that actually shipped.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # create the GitHub Release and upload its assets
+  id-token: write # mint the OIDC token PyPI Trusted Publishing verifies
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Trusted Publishing binds to this environment (repo + workflow + env);
+    # gate it with required reviewers in repo settings to approve each release.
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # The wheel build renders the UI with npm (hatch_build.py); the bundle is
+      # not committed, so a release build needs Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # The version is single-sourced in __init__.py; a tag that disagrees would
+      # ship a wheel whose metadata lies. Refuse before building anything.
+      - name: Tag matches __version__
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          code="$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('src/huntx/__init__.py').read()).group(1))")"
+          if [ "$tag" != "$code" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match __version__ $code"
+            exit 1
+          fi
+
+      # A release never ships red code, even if the tag sits off a gated main.
+      - run: pip install -e ".[dev]"
+      - run: pytest tests/ -q
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check dist/*
+
+      # Trusted Publishing: the action exchanges the job's OIDC token for a
+      # short-lived PyPI credential and uploads everything in dist/ (wheel +
+      # sdist). No API token is stored. PyPI rejects a version it already has,
+      # so this is the single irreversible step - version bumps, never reuploads.
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+      # Grouped notes come from .github/release.yml; a pre-release suffix on the
+      # tag (v1.2.0-rc1) publishes a pre-release.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes $prerelease
+
+  # The image builds from source (the Dockerfile renders the UI and builds the
+  # wheel in its own builder stage), so it does not depend on the PyPI upload -
+  # only on the release job passing, so a red release never ships an image.
+  image:
+    needs: release
+    runs-on: ubuntu-latest
+    # Least privilege: this job only reads the repo and writes the package.
+    # GHCR auth is the built-in GITHUB_TOKEN; no registry secret is stored.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Version tag from the git tag (v1.7.0 -> 1.7.0); 'latest' only on a final
+      # release, never on a pre-release (v1.7.0-rc1).
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/huntx
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false # a plain single-manifest image, not an attestation set
