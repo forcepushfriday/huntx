@@ -12,6 +12,49 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
 </p>
 
+## See it work
+
+<p align="center">
+  <a href="docs/media/screens/map.png">
+    <img src="docs/media/screens/map.png" width="100%" alt="The exploration map of a live huntx run">
+  </a>
+</p>
+
+<p align="center"><em>One live map of the whole engagement: the goal at the centre, intents branching out, facts and findings accreting as the run works. A real run against OWASP Juice Shop - 19 intents, 33 facts, 6 findings, still RUNNING.</em></p>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/media/screens/findings_opened.png"><img src="docs/media/screens/findings_opened.png" width="100%" alt="Findings with an open evidence drawer"></a>
+<br><b>Findings</b> - every bug with CVSS, machine <b>verification</b> and a full evidence trail. The drawer reads the proof quote-by-quote against captured traffic; the composite chains (SQLi login bypass -> admin session -> Users-table dump) are stitched from their links.
+</td>
+<td width="50%" valign="top">
+<a href="docs/media/screens/overview.png"><img src="docs/media/screens/overview.png" width="100%" alt="Overview and engine control"></a>
+<br><b>Overview</b> - start and steer the planner/worker engine, set goals and drop hints. Scope is the consent; there is no per-action approval.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/media/screens/surface.png"><img src="docs/media/screens/surface.png" width="100%" alt="Attack surface"></a>
+<br><b>Surface</b> - the assets the run discovered: hosts, services, endpoints and parameters, deduplicated.
+</td>
+<td width="50%" valign="top">
+<a href="docs/media/screens/traffic.png"><img src="docs/media/screens/traffic.png" width="100%" alt="Captured traffic"></a>
+<br><b>Traffic</b> - every request and response the egress sent, captured as the record. Findings cite these rows by id.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/media/screens/facts.png"><img src="docs/media/screens/facts.png" width="100%" alt="Facts"></a>
+<br><b>Facts</b> - consolidated observations, each with its source and confidence. A fact is a conclusion; a finding is a triggered, evidenced bug.
+</td>
+<td width="50%" valign="top">
+<a href="docs/media/screens/settings.png"><img src="docs/media/screens/settings.png" width="100%" alt="Settings"></a>
+<br><b>Settings</b> - the project's own config as forms: scope, access-lists and the engine dial. The UI writes only where a human may, through the same endpoints as the CLI.
+</td>
+</tr>
+</table>
+
 ## Quick start
 
 Whichever way you install it, setup comes down to two files:
