@@ -39,6 +39,7 @@ from pathlib import Path
 
 import httpx
 
+from . import stack
 from .config import Identity
 from .graph import Store
 from .impersonate import ImpersonateTransport
@@ -537,7 +538,31 @@ class Egress:
             ),
         )
         self.store.db.commit()
-        return int(cur.lastrowid)
+        tid = int(cur.lastrowid)
+        self._fingerprint(u.host or "", resp, tid)
+        return tid
+
+    def _fingerprint(self, host: str, resp: httpx.Response, traffic_id: int) -> None:
+        """Detect the host's technology from this response and persist it. Runs
+        inline with capture so the stack builds itself; never raises - a
+        fingerprint bug must not cost a captured response, and a skip is the
+        safe direction (less detection, never a lost exchange)."""
+        try:
+            mime = (resp.headers.get("content-type") or "").lower()
+            body: str | None = None
+            if "html" in mime and resp.content:
+                body = resp.content[:200_000].decode("utf-8", "replace")
+            dets = stack.load().detect_response(dict(resp.headers), body)
+            self.store.record_stack(
+                host,
+                [
+                    (d.name, d.version, list(d.categories), d.confidence, d.evidence)
+                    for d in dets
+                ],
+                traffic_id,
+            )
+        except Exception:
+            pass
 
     def _blob(self, data: bytes) -> str:
         sha = hashlib.sha256(data).hexdigest()

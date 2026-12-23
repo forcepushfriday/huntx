@@ -10,6 +10,7 @@ import Reports from "./pages/Reports";
 import Overview from "./pages/Overview";
 import ProjectPicker from "./pages/ProjectPicker";
 import Settings from "./pages/Settings";
+import Stack from "./pages/Stack";
 import Surface from "./pages/Surface";
 import Stats from "./pages/Stats";
 import Traffic from "./pages/Traffic";
@@ -24,6 +25,7 @@ createRoot(document.getElementById("root")!).render(
           <Route index element={<Overview />} />
           <Route path="overview" element={<Overview />} />
           <Route path="surface" element={<Surface />} />
+          <Route path="stack" element={<Stack />} />
           <Route path="facts" element={<Facts />} />
           <Route path="findings" element={<Findings />} />
           <Route path="map" element={<MapPage />} />

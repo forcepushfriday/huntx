@@ -703,6 +703,45 @@ def facts(store: Store, q: str = "", limit: int = 50) -> list[dict]:
     return out
 
 
+def stack(store: Store) -> list[dict]:
+    """The target's technology stack per host.
+
+    A plain read of the ``stack`` table, which the egress capture path fills as
+    responses arrive (see ``Store.record_stack``). Nothing is computed here -
+    detection already happened at capture - so this stays cheap no matter how
+    long the tour ran. Hosts are ordered by how much traffic they drew."""
+    counts = {
+        r["host"]: int(r["c"])
+        for r in store.db.execute("SELECT host, COUNT(*) c FROM traffic GROUP BY host")
+    }
+    hosts: dict[str, list[dict]] = {}
+    for r in store.db.execute(
+        "SELECT host, technology, version, categories, confidence, evidence,"
+        " traffic_id FROM stack"
+        " ORDER BY host, confidence DESC, technology COLLATE NOCASE"
+    ):
+        try:
+            cats = json.loads(r["categories"] or "[]")
+        except (json.JSONDecodeError, TypeError):
+            cats = []
+        hosts.setdefault(r["host"], []).append(
+            {
+                "name": r["technology"],
+                "version": r["version"],
+                "categories": cats,
+                "confidence": int(r["confidence"]),
+                "evidence": r["evidence"],
+                "traffic_id": r["traffic_id"],
+            }
+        )
+    out = [
+        {"host": host, "req_count": counts.get(host, 0), "technologies": techs}
+        for host, techs in hosts.items()
+    ]
+    out.sort(key=lambda h: (-h["req_count"], h["host"]))
+    return out
+
+
 def graph_map(store: Store) -> dict:
     """The whole graph as nodes and edges for the map view - kind, label and
     state per node, rel per edge, asset anchors as edges. The physics is the
