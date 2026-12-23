@@ -185,6 +185,21 @@ export interface FactRow {
   created_at: string;
 }
 
+export interface StackTech {
+  name: string;
+  version: string | null;
+  categories: string[];
+  confidence: number;
+  evidence: string;
+  traffic_id: number | null;
+}
+
+export interface StackHost {
+  host: string;
+  req_count: number;
+  technologies: StackTech[];
+}
+
 export interface GraphNode {
   key: string;
   id: number;
@@ -333,6 +348,7 @@ export const api = {
   facts: (p: string, q = "", limit = 50) =>
     get<FactRow[]>(`/api/projects/${p}/facts?q=${q}&limit=${limit}`),
   graph: (p: string) => get<GraphMap>(`/api/projects/${p}/graph`),
+  stack: (p: string) => get<StackHost[]>(`/api/projects/${p}/stack`),
   activity: (p: string, limit = 50) =>
     get<ActivityRow[]>(`/api/projects/${p}/activity?limit=${limit}`),
   llmCalls: (p: string, limit = 50) =>

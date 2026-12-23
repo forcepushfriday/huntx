@@ -302,6 +302,40 @@ class Store:
             )
         self.db.commit()
 
+    def record_stack(
+        self,
+        host: str,
+        techs: list[tuple[str, str | None, list[str], int, str]],
+        traffic_id: int | None,
+    ) -> None:
+        """Upsert technology detections for a host, one row per (host,
+        technology). version only ever fills in, never clears: the first
+        response to reveal a concrete version wins and carries its evidence.
+        Called from the capture path once per response - a fact about the
+        wire, recorded like traffic, not a graph write."""
+        for name, version, categories, confidence, evidence in techs:
+            self.db.execute(
+                "INSERT INTO stack (host, technology, version, categories,"
+                " confidence, evidence, traffic_id, created_at)"
+                " VALUES (?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(host, technology) DO UPDATE SET"
+                "  version=excluded.version, evidence=excluded.evidence,"
+                "  traffic_id=excluded.traffic_id"
+                " WHERE stack.version IS NULL AND excluded.version IS NOT NULL",
+                (
+                    host,
+                    name,
+                    version,
+                    json.dumps(categories),
+                    confidence,
+                    evidence,
+                    traffic_id,
+                    _now(),
+                ),
+            )
+        if techs:
+            self.db.commit()
+
     # -------------------------------------------------------- intent claims
 
     def claim_intent(self, owner: str) -> dict | None:

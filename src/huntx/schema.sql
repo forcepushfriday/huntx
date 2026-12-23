@@ -167,6 +167,27 @@ CREATE INDEX IF NOT EXISTS idx_traffic_intent ON traffic(intent_id);
 CREATE INDEX IF NOT EXISTS idx_traffic_url    ON traffic(url);
 
 -- =====================================================================
+-- Stack - the target's technology, detected as responses are captured.
+-- One row per (host, technology): written in the egress capture path the
+-- same way traffic is, never recomputed. traffic_id is the response that
+-- revealed it. A fact about the wire, like traffic itself - not graph
+-- content, so it is not a tool write.
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS stack (
+    id          INTEGER PRIMARY KEY,
+    host        TEXT NOT NULL,
+    technology  TEXT NOT NULL,
+    version     TEXT,                   -- NULL until a response reveals one
+    categories  TEXT NOT NULL DEFAULT '[]',  -- json array of category names
+    confidence  INTEGER NOT NULL DEFAULT 100,
+    evidence    TEXT,                   -- which field revealed it, e.g. "headers: server"
+    traffic_id  INTEGER REFERENCES traffic(id) ON DELETE SET NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_stack_host_tech ON stack(host, technology);
+
+-- =====================================================================
 -- Evidence + reports - a finding's proof survives traffic pruning.
 -- =====================================================================
 

@@ -313,6 +313,11 @@ def create_app(
         with project_or_404(name).store() as s:
             return queries.facts(s, q=q, limit=limit)
 
+    @app.get("/api/projects/{name}/stack")
+    def project_stack(name: str):
+        with project_or_404(name).store() as s:
+            return queries.stack(s)
+
     @app.get("/api/projects/{name}/graph")
     def graph_map(name: str):
         with project_or_404(name).store() as s:

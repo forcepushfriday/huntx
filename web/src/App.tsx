@@ -3,7 +3,7 @@ import { NavLink, Outlet, useParams } from "react-router-dom";
 import { api, type EngineStatus, type Project } from "./api";
 
 const NAV = [
-  "overview", "surface", "traffic", "findings", "facts",
+  "overview", "surface", "stack", "traffic", "findings", "facts",
   "map", "reports", "activity", "stats", "settings",
 ];
 
