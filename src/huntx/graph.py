@@ -313,6 +313,9 @@ class Store:
         response to reveal a concrete version wins and carries its evidence.
         Called from the capture path once per response - a fact about the
         wire, recorded like traffic, not a graph write."""
+        from .stack import canon_host
+
+        host = canon_host(host)  # fold the rooted FQDN probe onto its host
         for name, version, categories, confidence, evidence in techs:
             self.db.execute(
                 "INSERT INTO stack (host, technology, version, categories,"

@@ -42,6 +42,14 @@ _LIST_FIELDS = ("scriptSrc", "scripts", "html", "text")
 _DICT_FIELDS = ("headers", "meta", "cookies")
 
 
+def canon_host(host: str) -> str:
+    """A hostname's canonical form for grouping. The trailing dot of an absolute
+    DNS name (``example.com.``) is dropped: it is the same host as
+    ``example.com``, and the agent's Host-normalization probes (which hit the
+    rooted form on purpose) must not split one host's stack into two."""
+    return host[:-1] if host.endswith(".") else host
+
+
 @dataclass(frozen=True)
 class Pattern:
     """One compiled webappanalyzer pattern: the regex, plus the version
