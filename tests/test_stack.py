@@ -200,6 +200,37 @@ def test_capture_flow_to_stack_view(tmp_path):
     s.close()
 
 
+def test_trailing_dot_host_folds_into_one(tmp_path):
+    # example.com. (rooted FQDN probe) is the same host as example.com:
+    # record_stack normalizes on write, and the view folds older dotted rows
+    from huntx import queries
+    from huntx.graph import Store
+
+    s = Store(tmp_path / "db.sqlite")
+    for host in ("h.test", "h.test."):
+        s.db.execute(
+            "INSERT INTO traffic (method, url, host) VALUES ('GET', 'u', ?)", (host,)
+        )
+    s.db.commit()
+    s.record_stack("h.test", [("Nginx", "1.0", ["Web servers"], 100, "h")], 1)
+    s.record_stack("h.test.", [("Nginx", None, ["Web servers"], 100, "h")], 2)
+    # the rooted spelling normalized onto the same (host, technology) row
+    assert s.db.execute("SELECT COUNT(*) c FROM stack").fetchone()["c"] == 1
+    # a pre-fix dotted row inserted directly must still fold in the view
+    s.db.execute(
+        "INSERT INTO stack (host, technology, version, categories, confidence,"
+        " evidence, traffic_id)"
+        " VALUES ('h.test.', 'Bootstrap', NULL, '[]', 100, 's', 2)"
+    )
+    s.db.commit()
+    res = queries.stack(s)
+    assert len(res) == 1
+    assert res[0]["host"] == "h.test"
+    assert res[0]["req_count"] == 2  # both spellings counted
+    assert {t["name"] for t in res[0]["technologies"]} == {"Nginx", "Bootstrap"}
+    s.close()
+
+
 def test_vendored_snapshot_loads_and_fires_on_real_headers():
     # the real GPL-3.0 snapshot must load, and zowonen-shaped headers must
     # resolve ASP.NET + Cloudflare (what portal.24rosa.nl actually returned)

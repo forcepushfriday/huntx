@@ -709,33 +709,47 @@ def stack(store: Store) -> list[dict]:
     A plain read of the ``stack`` table, which the egress capture path fills as
     responses arrive (see ``Store.record_stack``). Nothing is computed here -
     detection already happened at capture - so this stays cheap no matter how
-    long the tour ran. Hosts are ordered by how much traffic they drew."""
-    counts = {
-        r["host"]: int(r["c"])
-        for r in store.db.execute("SELECT host, COUNT(*) c FROM traffic GROUP BY host")
-    }
-    hosts: dict[str, list[dict]] = {}
+    long the tour ran. Hosts are ordered by how much traffic they drew.
+
+    Hosts are folded by canonical name (``example.com.`` onto ``example.com``):
+    record_stack normalizes new rows, and this merges any older rooted-FQDN
+    rows a Host-normalization probe left behind, counts and technologies both."""
+    from .stack import canon_host
+
+    counts: dict[str, int] = {}
+    for r in store.db.execute("SELECT host, COUNT(*) c FROM traffic GROUP BY host"):
+        host = canon_host(r["host"])
+        counts[host] = counts.get(host, 0) + int(r["c"])
+    hosts: dict[str, dict[str, dict]] = {}
     for r in store.db.execute(
         "SELECT host, technology, version, categories, confidence, evidence,"
         " traffic_id FROM stack"
         " ORDER BY host, confidence DESC, technology COLLATE NOCASE"
     ):
+        host = canon_host(r["host"])
+        techs = hosts.setdefault(host, {})
+        if r["technology"] in techs:  # a rooted-FQDN twin already contributed it
+            continue
         try:
             cats = json.loads(r["categories"] or "[]")
         except (json.JSONDecodeError, TypeError):
             cats = []
-        hosts.setdefault(r["host"], []).append(
-            {
-                "name": r["technology"],
-                "version": r["version"],
-                "categories": cats,
-                "confidence": int(r["confidence"]),
-                "evidence": r["evidence"],
-                "traffic_id": r["traffic_id"],
-            }
-        )
+        techs[r["technology"]] = {
+            "name": r["technology"],
+            "version": r["version"],
+            "categories": cats,
+            "confidence": int(r["confidence"]),
+            "evidence": r["evidence"],
+            "traffic_id": r["traffic_id"],
+        }
     out = [
-        {"host": host, "req_count": counts.get(host, 0), "technologies": techs}
+        {
+            "host": host,
+            "req_count": counts.get(host, 0),
+            "technologies": sorted(
+                techs.values(), key=lambda t: (-t["confidence"], t["name"].lower())
+            ),
+        }
         for host, techs in hosts.items()
     ]
     out.sort(key=lambda h: (-h["req_count"], h["host"]))
