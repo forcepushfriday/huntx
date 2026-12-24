@@ -15,7 +15,13 @@ from pathlib import Path
 
 import huntx
 from huntx import prompts
-from huntx.tools import EXTRA_WORKER_TOOLS, SANDBOX_TOOLS, SCHEMAS, specs_for
+from huntx.tools import (
+    EXTRA_WORKER_TOOLS,
+    KB_TOOLS,
+    SANDBOX_TOOLS,
+    SCHEMAS,
+    specs_for,
+)
 
 TOOL_WORDS = re.compile(r"\b[a-z]+_[a-z_]+\b")
 
@@ -186,7 +192,7 @@ def test_model_facing_text_is_dry():
         for field, spec in params.get("properties", {}).items():
             if isinstance(spec, dict) and spec.get("description"):
                 faces.append((f"SCHEMAS.{name}.{field}", spec["description"], 160))
-    for tool in EXTRA_WORKER_TOOLS + SANDBOX_TOOLS:
+    for tool in EXTRA_WORKER_TOOLS + SANDBOX_TOOLS + KB_TOOLS:
         fn = tool["function"]
         faces.append((f"EXTRA.{fn['name']}", fn.get("description", ""), 320))
         for field, spec in fn.get("parameters", {}).get("properties", {}).items():

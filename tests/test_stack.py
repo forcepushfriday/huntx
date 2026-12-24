@@ -323,4 +323,7 @@ def test_record_stack_matches_cves_when_index_present(tmp_path, monkeypatch):
         "CVE-2021-1234"
     )
     assert queries.stack(s)[0]["technologies"][0]["cves"] == ["CVE-2021-1234"]
+    # the planner brief carries the match so the planner knows to read the CVE
+    ov = queries.overview(s, brief=True)
+    assert any(x["cves"] == ["CVE-2021-1234"] for x in ov["stack_cves"])
     s.close()
