@@ -31,6 +31,12 @@ FIXTURE = {
         "scriptSrc": ["/wp-content/"],
         "implies": ["PHP"],
     },
+    "Lib": {
+        # a bare pattern before the versioned one, like jQuery/Bootstrap ship:
+        # the scan must not stop at the bare hit and drop the version
+        "cats": [1],
+        "scriptSrc": ["lib", "/lib-(\\d+\\.\\d+\\.\\d+)[/.-]\\;version:\\1"],
+    },
     "AcmeCDN": {"cats": [31], "headers": {"X-Acme-Cdn": ""}},
     "Broken": {"cats": [22], "headers": {"X-Broken": "([unclosed"}},
 }
@@ -90,6 +96,19 @@ def test_meta_and_scriptsrc_fields(matcher):
     assert wp.version == "6.5.2"
     d2 = matcher.detect(_sig(scripts_src=["https://x/wp-content/themes/a.js"]))
     assert any(x.name == "WordPress" for x in d2)
+
+
+def test_version_bearing_match_wins_over_earlier_bare_pattern(matcher):
+    # a versioned asset URL yields the version even though a bare pattern for
+    # the same field is listed first (the first-hit short-circuit bug)
+    d = matcher.detect(_sig(scripts_src=["/vendor/lib-3.6.0.min.js"]))
+    assert next(x for x in d if x.name == "Lib").version == "3.6.0"
+
+
+def test_bare_url_still_detects_without_version(matcher):
+    d = matcher.detect(_sig(scripts_src=["/vendor/lib.min.js"]))
+    lib = next(x for x in d if x.name == "Lib")
+    assert lib.version is None
 
 
 def test_implies_adds_inferred_tech_without_version(matcher):
