@@ -85,6 +85,17 @@ def test_affected(version, row, expect):
 _ITEMS = [
     {
         "id": "CVE-2021-0001",
+        "published": "2021-01-02T00:00Z",
+        "descriptions": [
+            {"lang": "es", "value": "ignorado"},
+            {"lang": "en", "value": "nginx request smuggling"},
+        ],
+        "metrics": {
+            "cvssMetricV31": [
+                {"cvssData": {"baseScore": 7.5, "vectorString": "CVSS:3.1/AV:N"}}
+            ]
+        },
+        "weaknesses": [{"description": [{"lang": "en", "value": "CWE-444"}]}],
         "configurations": [
             {
                 "nodes": [
@@ -208,9 +219,25 @@ def test_ensure_latest_indexes_then_skips_unchanged(monkeypatch, tmp_path):
     # the year carries two vulnerable CVEs (the non-vulnerable one is not counted)
     assert s.cve_count == 2
     assert cve.cves_for("cpe:2.3:a:f5:nginx", "1.18.0") == ["CVE-2021-0001"]
+    # detail was captured in the same pass, not a second download
+    assert cve.detail("CVE-2021-0001")["description"] == "nginx request smuggling"
 
     calls.clear()
     cve.ensure_latest(
         progress=lambda y, c: calls.append((y, c)), fetch=lambda u: blobs[u]
     )
     assert calls == [(2021, False)]  # same sha256 -> skipped, not reindexed
+
+
+def test_detail_round_trip(tmp_path):
+    db = _db(tmp_path)
+    cve.index_year(db, _ITEMS)
+    db.commit()
+    d = cve.detail("CVE-2021-0001", db)
+    assert d["description"] == "nginx request smuggling"
+    assert d["cvss_score"] == 7.5
+    assert d["cvss_vector"] == "CVSS:3.1/AV:N"
+    assert d["cwe"] == ["CWE-444"]
+    assert d["published"] == "2021-01-02T00:00Z"
+    assert cve.detail("CVE-2000-9999", db) is None  # not indexed -> no detail
+    db.close()

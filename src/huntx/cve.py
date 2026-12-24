@@ -35,6 +35,11 @@ REPO = "fkie-cad/nvd-json-data-feeds"
 _API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 _UA = "huntx"  # GitHub's API refuses a request with no User-Agent; generic only
 
+# Bump when the stored shape changes: ensure_latest wipes and rebuilds a cache
+# whose format tag differs, since a skipped (unchanged-sha) year would otherwise
+# never backfill the new columns. The cache is regenerable, so this is free.
+_FORMAT = "2"
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS cpe_match (
     vendor       TEXT NOT NULL,
@@ -47,6 +52,14 @@ CREATE TABLE IF NOT EXISTS cpe_match (
     v_end_incl   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_cpe_match_prod ON cpe_match(vendor, product);
+CREATE TABLE IF NOT EXISTS cve_detail (
+    cve         TEXT PRIMARY KEY,
+    description TEXT NOT NULL DEFAULT '',
+    cvss_score  REAL,
+    cvss_vector TEXT,
+    cwe         TEXT NOT NULL DEFAULT '',   -- comma-joined CWE ids
+    published   TEXT
+);
 CREATE TABLE IF NOT EXISTS feed_year (
     year      INTEGER PRIMARY KEY,
     sha256    TEXT NOT NULL,
@@ -163,15 +176,47 @@ def cves_for(
 # ----------------------------------------------------------------- indexing
 
 
+def _en_description(it: dict) -> str:
+    for d in it.get("descriptions", []) or []:
+        if d.get("lang") == "en":
+            return str(d.get("value") or "")
+    return ""
+
+
+def _cvss(it: dict) -> tuple[float | None, str | None]:
+    """Base score and vector, newest metric first (v3.1 > v3.0 > v2)."""
+    metrics = it.get("metrics") or {}
+    for key in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+        for m in metrics.get(key, []) or []:
+            data = m.get("cvssData") or {}
+            score = data.get("baseScore")
+            if score is not None:
+                return float(score), data.get("vectorString")
+    return None, None
+
+
+def _cwes(it: dict) -> str:
+    out: list[str] = []
+    for w in it.get("weaknesses", []) or []:
+        for d in w.get("description", []) or []:
+            v = d.get("value")
+            if v and v.startswith("CWE-") and v not in out:
+                out.append(v)
+    return ",".join(out)
+
+
 def index_year(db: sqlite3.Connection, items: list[dict]) -> int:
-    """Insert every vulnerable application cpeMatch of these CVE items. Returns
-    the count of distinct CVEs that contributed at least one row."""
+    """Insert every vulnerable application cpeMatch of these CVE items, and one
+    detail row (description, CVSS, CWE) per CVE that contributed. Returns the
+    count of distinct CVEs that contributed at least one row."""
     rows: list[tuple] = []
+    details: list[tuple] = []
     cves: set[str] = set()
     for it in items:
         cve = it.get("id")
         if not cve:
             continue
+        contributed = False
         for conf in it.get("configurations", []) or []:
             for node in conf.get("nodes", []) or []:
                 for cm in node.get("cpeMatch", []) or []:
@@ -201,13 +246,59 @@ def index_year(db: sqlite3.Connection, items: list[dict]) -> int:
                         )
                     )
                     cves.add(cve)
+                    contributed = True
+        if contributed:
+            score, vector = _cvss(it)
+            details.append(
+                (
+                    cve,
+                    _en_description(it),
+                    score,
+                    vector,
+                    _cwes(it),
+                    it.get("published"),
+                )
+            )
     db.executemany(
         "INSERT INTO cpe_match"
         " (vendor, product, cve, exact, v_start, v_start_incl, v_end, v_end_incl)"
         " VALUES (?,?,?,?,?,?,?,?)",
         rows,
     )
+    db.executemany(
+        "INSERT OR REPLACE INTO cve_detail"
+        " (cve, description, cvss_score, cvss_vector, cwe, published)"
+        " VALUES (?,?,?,?,?,?)",
+        details,
+    )
     return len(cves)
+
+
+def detail(cve_id: str, db: sqlite3.Connection | None = None) -> dict | None:
+    """One CVE's stored detail (description, CVSS, CWE, published), or None when
+    the index lacks it."""
+    if db is None and not index_path().exists():
+        return None
+    own = db or connect()
+    try:
+        r = own.execute(
+            "SELECT cve, description, cvss_score, cvss_vector, cwe, published"
+            " FROM cve_detail WHERE cve=?",
+            (cve_id,),
+        ).fetchone()
+    finally:
+        if db is None:
+            own.close()
+    if r is None:
+        return None
+    return {
+        "cve": r["cve"],
+        "description": r["description"],
+        "cvss_score": r["cvss_score"],
+        "cvss_vector": r["cvss_vector"],
+        "cwe": [c for c in (r["cwe"] or "").split(",") if c],
+        "published": r["published"],
+    }
 
 
 # ----------------------------------------------------------------- status + refresh
@@ -275,6 +366,19 @@ def ensure_latest(progress=None, fetch=_fetch) -> Status:
     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
     db = connect()
     try:
+        fmt = db.execute("SELECT value FROM meta WHERE key='format'").fetchone()
+        if fmt is None or fmt["value"] != _FORMAT:
+            # the stored shape predates this build: drop and rebuild everything,
+            # since the per-year sha skip would never backfill new columns
+            db.execute("DELETE FROM cpe_match")
+            db.execute("DELETE FROM cve_detail")
+            db.execute("DELETE FROM feed_year")
+            db.execute(
+                "INSERT INTO meta (key, value) VALUES ('format', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (_FORMAT,),
+            )
+            db.commit()
         have = {
             r["year"]: r["sha256"]
             for r in db.execute("SELECT year, sha256 FROM feed_year")
@@ -292,6 +396,7 @@ def ensure_latest(progress=None, fetch=_fetch) -> Status:
                 continue
             doc = json.loads(lzma.decompress(fetch(assets[name])))
             db.execute("DELETE FROM cpe_match WHERE cve LIKE ?", (f"CVE-{year}-%",))
+            db.execute("DELETE FROM cve_detail WHERE cve LIKE ?", (f"CVE-{year}-%",))
             n = index_year(db, doc.get("cve_items", []))
             db.execute(
                 "INSERT INTO feed_year (year, sha256, cve_count) VALUES (?,?,?)"

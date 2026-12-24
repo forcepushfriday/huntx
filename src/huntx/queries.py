@@ -181,6 +181,23 @@ def overview(
         "traffic": scalar("SELECT COUNT(*) FROM traffic"),
     }
 
+    # Which fingerprinted host/technology versions carry known CVE ids - the
+    # planner's cue to read one (the cve tool) and decide a PoC. Brief only, and
+    # only rows that matched, so an empty stack costs nothing.
+    if brief:
+        out["stack_cves"] = [
+            {
+                "host": r["host"],
+                "technology": r["technology"],
+                "version": r["version"],
+                "cves": [c for c in (r["cves"] or "").split(",") if c],
+            }
+            for r in db.execute(
+                "SELECT host, technology, version, cves FROM stack"
+                " WHERE cves <> '' ORDER BY host, technology COLLATE NOCASE LIMIT 60"
+            )
+        ]
+
     out["goals"] = [
         {
             "id": int(r["id"]),

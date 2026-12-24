@@ -1323,6 +1323,29 @@ EXTRA_WORKER_TOOLS = [
     },
 ]
 
+# Knowledge tools: read-only lookups both planner and worker carry. The planner
+# sees which stack rows hold CVE ids (in its brief) and reads one here to decide
+# a PoC; the worker reads one while executing that intent.
+KB_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "cve",
+            "description": (
+                "One CVE from the local NVD index: description, CVSS score and "
+                "vector, CWE, publication date. The detail behind an id already "
+                "on a stack row - enough to judge whether a version is worth a "
+                "PoC. Empty when the index lacks it."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}},
+                "required": ["id"],
+            },
+        },
+    },
+]
+
 # Gated separately from EXTRA_WORKER_TOOLS: on the worker roster only when the
 # project enables a [sandbox]. The engine resolves that once at start, so the
 # tools array still rides the provider prefix cache unchanged for the run.
@@ -1361,4 +1384,5 @@ def wire_chars(role: str) -> int:
     from the roster the role is sent; old metering rows read with today's
     numbers, which is close - rosters rarely change."""
     extra = EXTRA_WORKER_TOOLS if role == "worker" else []
-    return len(json.dumps(specs_for(role) + extra))
+    kb = KB_TOOLS if role in ("worker", "planner") else []
+    return len(json.dumps(specs_for(role) + extra + kb))

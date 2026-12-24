@@ -43,6 +43,7 @@ from .scope import decide
 from .tool_filter import ToolFilter
 from .tools import (
     EXTRA_WORKER_TOOLS,
+    KB_TOOLS,
     SANDBOX_TOOLS,
     ToolRefused,
     WriteContext,
@@ -357,7 +358,7 @@ class Engine:
                     actor="planner",
                     intent_id=None,
                     messages=messages,
-                    tools=specs_for("planner", hidden=self._shut_doors()),
+                    tools=specs_for("planner", hidden=self._shut_doors()) + KB_TOOLS,
                     attempts=5,
                 )
                 if not reply.tool_calls:
@@ -510,6 +511,7 @@ class Engine:
                 messages=messages,
                 tools=specs_for("worker", hidden=self._shut_doors())
                 + EXTRA_WORKER_TOOLS
+                + KB_TOOLS
                 + (SANDBOX_TOOLS if self._sandbox else []),
             )
             if not reply.tool_calls:
@@ -630,6 +632,7 @@ class Engine:
                 "graph_brief",
                 "traffic_get",
                 "node_read",
+                "cve",
             ):
                 return self._run_probe_tool(ctx, tc, wrapping)
             return call(ctx, tc.name, tc.arguments or {})
@@ -686,6 +689,14 @@ class Engine:
             )
         if tc.name == "node_read":
             return queries.node_detail(self.store, _need_int(args, "id"))
+        if tc.name == "cve":
+            from . import cve
+
+            cid = args.get("id")
+            if not isinstance(cid, str) or not cid:
+                raise ToolRefused("cve needs an id")
+            found = cve.detail(cid)
+            return found if found is not None else {"cve": cid, "found": False}
         raise AssertionError("unreachable")
 
     def _resolve_sandbox(self) -> tuple[Path, Path] | None:

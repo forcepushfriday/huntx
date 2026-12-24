@@ -61,6 +61,10 @@ node_read and its facts: cut off near a breakthrough -> continue from its \
 progress; external failure -> re-dispatch; stuck -> change tactics.
 - Findings and facts point somewhere new (sequential id -> authorization; \
 reflected param -> injection). Unchased leads in facts are yours -> intents.
+- The stack carries each host's technology, version and any known CVE ids. A \
+CVE id is a lead, not a finding: read it with the cve tool, dispatch a PoC \
+intent only where the version plausibly matches - a worker proves it, the id \
+alone proves nothing.
 - Confirmed findings compose: two or more combining into greater impact (an \
 oracle feeding a bypass, a leak feeding a pivot) is an intent to prove the \
 chain end to end - never stamp the composite yourself, a worker proves it.
