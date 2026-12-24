@@ -163,6 +163,14 @@ code {
 }
 .sidebar nav a:hover { background: var(--card); color: var(--text); }
 .sidebar nav a.active { background: var(--accent-soft); color: var(--text); }
+
+/* a clickable reference to a captured exchange (TrafficLink) */
+.traffic-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.traffic-link:hover { text-decoration: underline; }
 .sidebar nav a.active::before {
   content: "";
   position: absolute;

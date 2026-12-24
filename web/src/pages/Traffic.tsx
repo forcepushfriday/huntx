@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { api, type TrafficDetail, type TrafficRow } from "../api";
 
@@ -12,11 +12,24 @@ export default function Traffic() {
   const [limit, setLimit] = useState(50);
   const [openId, setOpenId] = useState<number | null>(null);
   const [detail, setDetail] = useState<Record<number, TrafficDetail | null>>({});
+  const [params] = useSearchParams();
+  const focusId = params.get("id") ? Number(params.get("id")) : null;
 
   useEffect(() => {
     if (!project) return;
     api.traffic(project, url, host, limit).then(setRows).catch(console.error);
   }, [project, url, host, limit]);
+
+  // a deep link (?id=) opens one exchange on its own - evidence links land
+  // here, and the exchange need not be in the current (filtered, capped) list
+  useEffect(() => {
+    if (focusId == null || !project) return;
+    window.scrollTo(0, 0);
+    api
+      .trafficOne(project, focusId)
+      .then((d) => setDetail((s) => ({ ...s, [focusId]: d })))
+      .catch(() => setDetail((s) => ({ ...s, [focusId]: null })));
+  }, [focusId, project]);
 
   const toggle = (r: TrafficRow) => {
     if (openId === r.id) {
@@ -38,6 +51,19 @@ export default function Traffic() {
         <h1>Traffic</h1>
         <span className="dim">{rows.length} exchanges</span>
       </header>
+
+      {focusId != null && (
+        <div className="table-wrap" style={{ marginBottom: 16 }}>
+          <div className="card-row" style={{ padding: "8px 12px" }}>
+            <strong>exchange #{focusId}</strong>
+          </div>
+          {detail[focusId] === undefined && <p className="dim">loading…</p>}
+          {detail[focusId] === null && (
+            <p className="dim">full exchange unavailable on this server</p>
+          )}
+          {detail[focusId] && <Exchange d={detail[focusId]!} />}
+        </div>
+      )}
 
       <div className="filters">
         <input

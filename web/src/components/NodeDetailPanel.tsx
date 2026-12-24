@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type NodeDetail } from "../api";
+import { TrafficLink } from "./TrafficLink";
 
 /** One node, deep: the chain that produced it, its payload, the evidence,
  *  the assets it touched and the negative results around it. */
@@ -184,7 +185,12 @@ export default function NodeDetailPanel({
             <div key={e.id} className="card">
               <div className="card-row">
                 <span className={`badge badge-${e.kind === "traffic" ? "blue" : "none"}`}>{e.kind}</span>
-                {e.ref && <span className="dim">ref {e.ref}</span>}
+                {e.ref &&
+                  (e.kind === "traffic" && !isNaN(Number(e.ref)) ? (
+                    <TrafficLink id={Number(e.ref)} />
+                  ) : (
+                    <span className="dim">ref {e.ref}</span>
+                  ))}
               </div>
               {e.quote && <blockquote className="quote">{e.quote}</blockquote>}
             </div>
