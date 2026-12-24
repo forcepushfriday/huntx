@@ -243,6 +243,10 @@ class Matcher:
     def _scan_dict(
         self, patterns: dict[str, list[Pattern]], observed: dict[str, list[str]]
     ) -> tuple[bool, str | None, int, str] | None:
+        # a version-bearing match wins over a bare presence match: the data
+        # lists a versionless pattern before the versioned one for some techs
+        # (jQuery, Bootstrap), so stopping at the first hit drops the version
+        fallback: tuple[bool, str | None, int, str] | None = None
         for key, pats in patterns.items():
             values = observed.get(key)
             if values is None:
@@ -250,23 +254,34 @@ class Matcher:
             for pat in pats:
                 for val in values:
                     if pat.regex is None:
-                        return True, None, pat.confidence, key
+                        fallback = fallback or (True, None, pat.confidence, key)
+                        continue
                     m = pat.regex.search(val)
-                    if m:
-                        return True, _version(pat.version, m), pat.confidence, key
-        return None
+                    if not m:
+                        continue
+                    ver = _version(pat.version, m)
+                    if ver is not None:
+                        return True, ver, pat.confidence, key
+                    fallback = fallback or (True, None, pat.confidence, key)
+        return fallback
 
     def _scan_list(
         self, pats: list[Pattern], values: list[str]
     ) -> tuple[bool, str | None, int] | None:
+        fallback: tuple[bool, str | None, int] | None = None
         for pat in pats:
             for val in values:
                 if pat.regex is None:
-                    return True, None, pat.confidence
+                    fallback = fallback or (True, None, pat.confidence)
+                    continue
                 m = pat.regex.search(val)
-                if m:
-                    return True, _version(pat.version, m), pat.confidence
-        return None
+                if not m:
+                    continue
+                ver = _version(pat.version, m)
+                if ver is not None:
+                    return True, ver, pat.confidence
+                fallback = fallback or (True, None, pat.confidence)
+        return fallback
 
     def detect(self, sig: Signals) -> list[Detection]:
         """Every technology whose supported patterns match the host's signals,
