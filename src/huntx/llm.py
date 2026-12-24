@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from . import __version__
 from .config import LLMProfile
 
 
@@ -148,11 +149,15 @@ class LLMClient:
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = tool_choice
-        headers = (
-            {"Authorization": f"Bearer {self.profile.api_key}"}
-            if self.profile.api_key
-            else {}
-        )
+        # UA defaults to huntx/<version>: a generic HTTP-library UA trips some
+        # gateways' abuse filters (e.g. OpenCode Go). Profile headers may
+        # override it or add others a gateway requires (e.g. a stable
+        # x-opencode-session). The api_key bearer is applied last so a stray
+        # headers entry cannot shadow it.
+        headers: dict[str, str] = {"User-Agent": f"huntx/{__version__}"}
+        headers.update(self.profile.headers)
+        if self.profile.api_key:
+            headers["Authorization"] = f"Bearer {self.profile.api_key}"
 
         last_err: Exception | None = None
         for attempt in range(attempts):

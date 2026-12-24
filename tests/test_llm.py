@@ -121,3 +121,33 @@ def test_http_error_names_the_profile():
 def test_profile_without_credentials_is_refused():
     with pytest.raises(LLMError, match="base_url"):
         LLMClient(LLMProfile(nick="empty"))
+
+
+def _ok(request, seen):
+    seen.update(request.headers)
+    return httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+
+
+def test_sends_huntx_user_agent_and_profile_headers():
+    """A non-generic UA (some gateways flag HTTP-library UAs) plus any profile
+    headers the gateway requires (e.g. x-opencode-session) ride every call."""
+    seen: dict = {}
+    c = LLMClient(
+        profile(headers={"x-opencode-session": "huntx-abc123"}),
+        transport=httpx.MockTransport(lambda r: _ok(r, seen)),
+    )
+    c.chat([{"role": "user", "content": "hi"}])
+    assert seen["user-agent"].startswith("huntx/")
+    assert seen["x-opencode-session"] == "huntx-abc123"
+    assert seen["authorization"] == "Bearer k"
+
+
+def test_profile_headers_override_ua_but_not_the_bearer():
+    seen: dict = {}
+    c = LLMClient(
+        profile(headers={"User-Agent": "mine/1", "Authorization": "Bearer spoof"}),
+        transport=httpx.MockTransport(lambda r: _ok(r, seen)),
+    )
+    c.chat([{"role": "user", "content": "hi"}])
+    assert seen["user-agent"] == "mine/1"  # UA override honoured
+    assert seen["authorization"] == "Bearer k"  # api_key stays authoritative
