@@ -173,9 +173,9 @@ def test_record_stack_fills_version_but_never_clears(tmp_path):
     for _ in range(3):  # traffic_id is a foreign key: the evidence must exist
         s.db.execute("INSERT INTO traffic (method, url, host) VALUES ('GET', 'u', 'h')")
     s.db.commit()
-    cols = ("Nginx", None, ["Web servers"], 100, "headers: server")
+    cols = ("Nginx", None, ["Web servers"], 100, "headers: server", "")
     s.record_stack("h", [cols], 1)
-    withver = ("Nginx", "1.25.3", ["Web servers"], 100, "headers: server")
+    withver = ("Nginx", "1.25.3", ["Web servers"], 100, "headers: server", "")
     s.record_stack("h", [withver], 2)
     row = s.db.execute(
         "SELECT version, traffic_id FROM stack WHERE host='h'"
@@ -205,7 +205,8 @@ def test_capture_flow_to_stack_view(tmp_path):
         {"X-Powered-By": "ASP.NET", "Server": "cloudflare"}
     )
     rows = [
-        (d.name, d.version, list(d.categories), d.confidence, d.evidence) for d in dets
+        (d.name, d.version, list(d.categories), d.confidence, d.evidence, d.cpe)
+        for d in dets
     ]
     s.record_stack("x.test", rows, tid)
     res = queries.stack(s)
@@ -231,8 +232,8 @@ def test_trailing_dot_host_folds_into_one(tmp_path):
             "INSERT INTO traffic (method, url, host) VALUES ('GET', 'u', ?)", (host,)
         )
     s.db.commit()
-    s.record_stack("h.test", [("Nginx", "1.0", ["Web servers"], 100, "h")], 1)
-    s.record_stack("h.test.", [("Nginx", None, ["Web servers"], 100, "h")], 2)
+    s.record_stack("h.test", [("Nginx", "1.0", ["Web servers"], 100, "h", "")], 1)
+    s.record_stack("h.test.", [("Nginx", None, ["Web servers"], 100, "h", "")], 2)
     # the rooted spelling normalized onto the same (host, technology) row
     assert s.db.execute("SELECT COUNT(*) c FROM stack").fetchone()["c"] == 1
     # a pre-fix dotted row inserted directly must still fold in the view
@@ -269,3 +270,57 @@ def test_vendored_snapshot_loads_and_fires_on_real_headers():
     }
     assert "Microsoft ASP.NET" in d or "ASP.NET" in d
     assert "Cloudflare" in d
+
+
+def test_record_stack_matches_cves_when_index_present(tmp_path, monkeypatch):
+    # when a version is first learned and the shared NVD index is present, the
+    # CVEs affecting that version land in stack.cves and surface in the view
+    from huntx import cve, queries
+    from huntx.graph import Store
+
+    monkeypatch.setenv("HUNTX_CVE_DIR", str(tmp_path / "nvd"))
+    db = cve.connect(cve.index_path())
+    cve.index_year(
+        db,
+        [
+            {
+                "id": "CVE-2021-1234",
+                "configurations": [
+                    {
+                        "nodes": [
+                            {
+                                "cpeMatch": [
+                                    {
+                                        "vulnerable": True,
+                                        "criteria": "cpe:2.3:a:f5:nginx",
+                                        "versionStartIncluding": "1.0.0",
+                                        "versionEndExcluding": "2.0.0",
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ],
+            }
+        ],
+    )
+    db.commit()
+    db.close()
+
+    s = Store(tmp_path / "db.sqlite")
+    s.db.execute("INSERT INTO traffic (method, url, host) VALUES ('GET', 'u', 'h')")
+    s.db.commit()
+    tech = (
+        "Nginx",
+        "1.18.0",
+        ["Web servers"],
+        100,
+        "headers: server",
+        "cpe:2.3:a:f5:nginx",
+    )
+    s.record_stack("h", [tech], 1)
+    assert s.db.execute("SELECT cves FROM stack WHERE host='h'").fetchone()["cves"] == (
+        "CVE-2021-1234"
+    )
+    assert queries.stack(s)[0]["technologies"][0]["cves"] == ["CVE-2021-1234"]
+    s.close()

@@ -216,6 +216,13 @@ class Store:
                 "PRAGMA foreign_keys=ON;"
             )
             conn.commit()
+        # stack gained a 'cves' column (comma-separated NVD CVE ids for the
+        # detected version). A plain column add - skipped for a fresh store,
+        # where the table does not exist yet and the schema script adds it.
+        stack_info = conn.execute("PRAGMA table_info(stack)").fetchall()
+        if stack_info and not any(c["name"] == "cves" for c in stack_info):
+            conn.execute("ALTER TABLE stack ADD COLUMN cves TEXT NOT NULL DEFAULT ''")
+            conn.commit()
 
     def close(self) -> None:
         with self._conn_lock:
@@ -305,38 +312,56 @@ class Store:
     def record_stack(
         self,
         host: str,
-        techs: list[tuple[str, str | None, list[str], int, str]],
+        techs: list[tuple[str, str | None, list[str], int, str, str]],
         traffic_id: int | None,
     ) -> None:
         """Upsert technology detections for a host, one row per (host,
         technology). version only ever fills in, never clears: the first
         response to reveal a concrete version wins and carries its evidence.
+        When a version is first learned and the shared NVD index is present,
+        the CVE ids affecting it are matched once (comma-separated into cves).
         Called from the capture path once per response - a fact about the
         wire, recorded like traffic, not a graph write."""
+        from . import cve
         from .stack import canon_host
 
         host = canon_host(host)  # fold the rooted FQDN probe onto its host
-        for name, version, categories, confidence, evidence in techs:
-            self.db.execute(
-                "INSERT INTO stack (host, technology, version, categories,"
-                " confidence, evidence, traffic_id, created_at)"
-                " VALUES (?,?,?,?,?,?,?,?)"
-                " ON CONFLICT(host, technology) DO UPDATE SET"
-                "  version=excluded.version, evidence=excluded.evidence,"
-                "  traffic_id=excluded.traffic_id"
-                " WHERE stack.version IS NULL AND excluded.version IS NOT NULL",
-                (
-                    host,
-                    name,
-                    version,
-                    json.dumps(categories),
-                    confidence,
-                    evidence,
-                    traffic_id,
-                    _now(),
-                ),
-            )
-        if techs:
+        wrote = False
+        for name, version, categories, confidence, evidence, cpe in techs:
+            row = self.db.execute(
+                "SELECT version FROM stack WHERE host=? AND technology=?",
+                (host, name),
+            ).fetchone()
+            # a version fills in only when absent: the one point we match CVEs
+            learning = version is not None and (row is None or row["version"] is None)
+            if row is not None and not learning:
+                continue
+            cves = ",".join(cve.cves_for(cpe, version)) if (learning and cpe) else ""
+            if row is None:
+                self.db.execute(
+                    "INSERT INTO stack (host, technology, version, categories,"
+                    " confidence, evidence, traffic_id, created_at, cves)"
+                    " VALUES (?,?,?,?,?,?,?,?,?)",
+                    (
+                        host,
+                        name,
+                        version,
+                        json.dumps(categories),
+                        confidence,
+                        evidence,
+                        traffic_id,
+                        _now(),
+                        cves,
+                    ),
+                )
+            else:
+                self.db.execute(
+                    "UPDATE stack SET version=?, evidence=?, traffic_id=?, cves=?"
+                    " WHERE host=? AND technology=?",
+                    (version, evidence, traffic_id, cves, host, name),
+                )
+            wrote = True
+        if wrote:
             self.db.commit()
 
     # -------------------------------------------------------- intent claims

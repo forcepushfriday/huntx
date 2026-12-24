@@ -75,6 +75,7 @@ class Technology:
     text: list[Pattern] = field(default_factory=list)
     implies: tuple[str, ...] = ()
     excludes: tuple[str, ...] = ()
+    cpe: str = ""  # CPE 2.3 template (no version), the join key to NVD CVEs
 
 
 @dataclass
@@ -98,6 +99,7 @@ class Detection:
     confidence: int
     categories: tuple[str, ...]
     evidence: str  # which field/key revealed it, e.g. "headers: Server"
+    cpe: str = ""  # the technology's CPE template, carried for CVE matching
 
 
 # --- parsing the fingerprint format ------------------------------------------
@@ -166,6 +168,7 @@ def _build(name: str, raw: dict) -> Technology:
         text=_as_patterns(raw.get("html")) + _as_patterns(raw.get("text")),
         implies=_as_name(raw.get("implies")),
         excludes=_as_name(raw.get("excludes")),
+        cpe=str(raw.get("cpe") or ""),
     )
 
 
@@ -316,6 +319,7 @@ class Matcher:
                     confidence=found[1],
                     categories=self._cat_names(tech),
                     evidence=found[2],
+                    cpe=tech.cpe,
                 )
         return self._resolve(hits)
 

@@ -145,6 +145,8 @@ def cves_for(
     prod = product_of(cpe_template)
     if not prod or not version:
         return []
+    if db is None and not index_path().exists():
+        return []  # no index downloaded: no CVEs, and do not create an empty one
     own = db or connect()
     try:
         rows = own.execute(

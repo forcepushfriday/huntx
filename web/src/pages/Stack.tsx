@@ -63,6 +63,7 @@ export default function Stack() {
                     <th>category</th>
                     <th className="num">conf</th>
                     <th>evidence</th>
+                    <th>CVEs</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -84,6 +85,23 @@ export default function Stack() {
                         ) : (
                           <span className="dim">-</span>
                         )}
+                      </td>
+                      <td className="dim">
+                        {t.cves.length === 0
+                          ? "-"
+                          : t.cves.map((c, i) => (
+                              <span key={c}>
+                                {i > 0 ? ", " : ""}
+                                <a
+                                  className="traffic-link"
+                                  href={`https://nvd.nist.gov/vuln/detail/${c}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {c}
+                                </a>
+                              </span>
+                            ))}
                       </td>
                     </tr>
                   ))}

@@ -192,6 +192,7 @@ export interface StackTech {
   confidence: number;
   evidence: string;
   traffic_id: number | null;
+  cves: string[];
 }
 
 export interface StackHost {

@@ -183,7 +183,8 @@ CREATE TABLE IF NOT EXISTS stack (
     confidence  INTEGER NOT NULL DEFAULT 100,
     evidence    TEXT,                   -- which field revealed it, e.g. "headers: server"
     traffic_id  INTEGER REFERENCES traffic(id) ON DELETE SET NULL,
-    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    cves        TEXT NOT NULL DEFAULT ''  -- comma-separated CVE ids affecting this version
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_stack_host_tech ON stack(host, technology);
 

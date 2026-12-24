@@ -723,7 +723,7 @@ def stack(store: Store) -> list[dict]:
     hosts: dict[str, dict[str, dict]] = {}
     for r in store.db.execute(
         "SELECT host, technology, version, categories, confidence, evidence,"
-        " traffic_id FROM stack"
+        " traffic_id, cves FROM stack"
         " ORDER BY host, confidence DESC, technology COLLATE NOCASE"
     ):
         host = canon_host(r["host"])
@@ -741,6 +741,7 @@ def stack(store: Store) -> list[dict]:
             "confidence": int(r["confidence"]),
             "evidence": r["evidence"],
             "traffic_id": r["traffic_id"],
+            "cves": [c for c in (r["cves"] or "").split(",") if c],
         }
     out = [
         {
