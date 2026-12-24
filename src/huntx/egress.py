@@ -556,7 +556,14 @@ class Egress:
             self.store.record_stack(
                 host,
                 [
-                    (d.name, d.version, list(d.categories), d.confidence, d.evidence)
+                    (
+                        d.name,
+                        d.version,
+                        list(d.categories),
+                        d.confidence,
+                        d.evidence,
+                        d.cpe,
+                    )
                     for d in dets
                 ],
                 traffic_id,
