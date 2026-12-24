@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, type StackHost } from "../api";
+import { TrafficLink } from "../components/TrafficLink";
 
 /** The target's technology stack, per host. The engine fingerprints each
  *  response as it is captured (headers, and the HTML body when there is one)
@@ -77,10 +78,11 @@ export default function Stack() {
                         )}
                       </td>
                       <td className="num dim">{t.confidence}</td>
-                      <td className="dim">
-                        {t.evidence}
-                        {t.traffic_id !== null && (
-                          <span className="dim"> · #{t.traffic_id}</span>
+                      <td>
+                        {t.traffic_id !== null ? (
+                          <TrafficLink id={t.traffic_id} />
+                        ) : (
+                          <span className="dim">-</span>
                         )}
                       </td>
                     </tr>
