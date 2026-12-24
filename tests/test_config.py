@@ -54,6 +54,31 @@ def test_global_file_holds_every_account(tmp_path):
     assert ws.oast["default"].token == "oast-tok"
 
 
+def test_llm_profile_optional_headers_parse(tmp_path):
+    """A profile may carry extra per-call headers (e.g. a gateway's session id);
+    the roster is still usable without them."""
+    p = tmp_path / "global.toml"
+    p.write_text(
+        '[workspace]\nroot = "/tmp/bb"\n\n'
+        '[llm.go]\nmodel = "m"\napi_key = "k"\nbase_url = "https://x/v1"\n\n'
+        '[llm.go.headers]\nx-opencode-session = "huntx-xyz"\n\n'
+        '[llm.plain]\nmodel = "m"\napi_key = "k"\nbase_url = "https://y/v1"\n'
+    )
+    ws = config_mod.load_workspace(p)
+    assert ws.llm["go"].headers == {"x-opencode-session": "huntx-xyz"}
+    assert ws.llm["plain"].headers == {}
+
+
+def test_llm_headers_must_be_a_table(tmp_path):
+    p = tmp_path / "global.toml"
+    p.write_text(
+        '[workspace]\nroot = "/tmp/bb"\n\n'
+        '[llm.go]\nmodel = "m"\nbase_url = "https://x/v1"\nheaders = "nope"\n'
+    )
+    with pytest.raises(config_mod.ConfigError):
+        config_mod.load_workspace(p)
+
+
 def test_project_file_is_access_lists_only(tmp_path):
     p = tmp_path / "config.toml"
     p.write_text(

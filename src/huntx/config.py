@@ -149,6 +149,7 @@ class LLMProfile:
     model: str = ""
     api_key: str = ""
     base_url: str = ""
+    headers: dict[str, str] = field(default_factory=dict)  # extra per-call headers
     data: dict = field(default_factory=dict)
 
 
@@ -262,6 +263,14 @@ root = "~/bugbounty"                # projects are folders under here
 # model = "qwen3:8b"
 # base_url = "http://127.0.0.1:11434/v1"
 
+# [llm.<nick>.headers]              # optional: extra headers on every call to this
+# x-opencode-session = "huntx-3f9a1c7e5b2d"  # model. Most endpoints need none;
+#                                   # some gateways do - e.g. OpenCode Go bills the
+#                                   # subscription only on its own endpoint and
+#                                   # requires a stable x-opencode-session. The
+#                                   # User-Agent defaults to huntx/<version> unless
+#                                   # set here.
+
 # [identity.acme-user-a]            # the agent names it, never sees the secret
 # kind = "bearer"                   # bearer | basic | cookie | api | form
 # password = "..."
@@ -326,18 +335,25 @@ def project_config_path(project_root: Path) -> Path:
 
 
 def _parse_llm(doc: dict) -> dict[str, LLMProfile]:
-    known = {"provider", "model", "api_key", "base_url"}
-    return {
-        nick: LLMProfile(
+    known = {"provider", "model", "api_key", "base_url", "headers"}
+    out: dict[str, LLMProfile] = {}
+    for nick, raw in doc.get("llm", {}).items():
+        raw_headers = raw.get("headers", {})
+        if not isinstance(raw_headers, dict):
+            raise ConfigError(
+                f'[llm.{nick}].headers: must be a table of header = "value"'
+            )
+        headers = {str(k): str(v) for k, v in raw_headers.items()}
+        out[nick] = LLMProfile(
             nick=nick,
             provider=str(raw.get("provider", "")),
             model=str(raw.get("model", "")),
             api_key=str(raw.get("api_key", "")),
             base_url=str(raw.get("base_url", "")),
+            headers=headers,
             data={k: v for k, v in raw.items() if k not in known},
         )
-        for nick, raw in doc.get("llm", {}).items()
-    }
+    return out
 
 
 def _parse_identities(doc: dict) -> dict[str, Identity]:
