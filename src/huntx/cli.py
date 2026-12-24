@@ -135,6 +135,11 @@ def main(argv: list[str] | None = None) -> int:
         "--out", action="store_true", help="export into reports/ (default: print)"
     )
 
+    p_cve = sub.add_parser("cve", help="local NVD CVE index, shared by every project")
+    cve_sub = p_cve.add_subparsers(dest="cve_cmd", required=True)
+    cve_sub.add_parser("refresh", help="ensure the latest NVD feeds are indexed")
+    cve_sub.add_parser("status", help="show the local index status")
+
     args = ap.parse_args(argv)
     try:
         return _dispatch(args)
@@ -157,6 +162,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return cmd_run(args)
     if args.cmd == "report":
         return cmd_report(args)
+    if args.cmd == "cve":
+        return cmd_cve(args)
     return 2
 
 
@@ -359,6 +366,31 @@ def cmd_report(args: argparse.Namespace) -> int:
             "! redaction flags: "
             + ", ".join(f"{f['kind']}@{f['line']}" for f in out["flags"])
         )
+    return 0
+
+
+def cmd_cve(args: argparse.Namespace) -> int:
+    from . import cve
+
+    if args.cve_cmd == "status":
+        s = cve.status()
+        if not s.present:
+            print("no CVE index yet - run: huntx cve refresh")
+            return 0
+        print(
+            f"feed {s.feed_tag} - {s.cve_count} CVEs across {s.years} years"
+            f" - updated {s.updated_at}"
+        )
+        return 0
+
+    print(f"ensuring latest NVD index in {cve.cache_dir()} (first run is ~240 MB)")
+
+    def progress(year: int, changed: bool) -> None:
+        if changed:
+            print(f"  {year}: reindexed")
+
+    s = cve.ensure_latest(progress=progress)
+    print(f"done - feed {s.feed_tag}, {s.cve_count} CVEs across {s.years} years")
     return 0
 
 

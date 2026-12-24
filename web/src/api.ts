@@ -307,6 +307,16 @@ export interface EngineStatus {
   spent_tokens: number | null;
 }
 
+export interface CveStatus {
+  present: boolean;
+  feed_tag: string | null;
+  updated_at: string | null;
+  cve_count: number;
+  years: number;
+  running: boolean;
+  error: string | null;
+}
+
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`);
@@ -345,6 +355,8 @@ export const api = {
     get<TrafficRow[]>(`/api/projects/${p}/traffic?url=${url}&host=${host}&limit=${limit}`),
   trafficOne: (p: string, id: number) =>
     get<TrafficDetail>(`/api/projects/${p}/traffic/${id}`),
+  cveStatus: () => get<CveStatus>("/api/cve/status"),
+  cveRefresh: () => send<{ started: boolean; running: boolean }>("POST", "/api/cve/refresh"),
   facts: (p: string, q = "", limit = 50) =>
     get<FactRow[]>(`/api/projects/${p}/facts?q=${q}&limit=${limit}`),
   graph: (p: string) => get<GraphMap>(`/api/projects/${p}/graph`),
