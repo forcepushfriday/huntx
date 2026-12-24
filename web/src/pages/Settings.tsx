@@ -1,5 +1,6 @@
 import { useParams } from "react-router-dom";
 import AccessCard from "../components/AccessCard";
+import CveSourcesCard from "../components/CveSourcesCard";
 import RunDialCard from "../components/RunDialCard";
 import ScopeCard from "../components/ScopeCard";
 
@@ -19,6 +20,7 @@ export default function Settings() {
       {project && <RunDialCard project={project} />}
       {project && <ScopeCard project={project} />}
       {project && <AccessCard project={project} />}
+      <CveSourcesCard />
     </>
   );
 }

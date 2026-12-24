@@ -255,7 +255,39 @@ def create_app(
     # one engine per project, living in this process
     engines: dict[str, object] = {}
 
+    # the shared NVD CVE index is global, not per-project; one refresh at a time
+    cve_refresh: dict[str, object] = {"running": False, "error": None}
+
     # ------------------------------------------------------------ REST: /api
+
+    @app.get("/api/cve/status")
+    def cve_status():
+        from . import cve
+
+        s = cve.status().as_dict()
+        s["running"] = bool(cve_refresh["running"])
+        s["error"] = cve_refresh["error"]
+        return s
+
+    @app.post("/api/cve/refresh")
+    def cve_refresh_start():
+        from . import cve
+
+        if cve_refresh["running"]:
+            return {"started": False, "running": True}
+        cve_refresh["running"] = True
+        cve_refresh["error"] = None
+
+        def work() -> None:
+            try:
+                cve.ensure_latest()
+            except Exception as exc:  # surfaced in status, never fells the server
+                cve_refresh["error"] = str(exc)
+            finally:
+                cve_refresh["running"] = False
+
+        threading.Thread(target=work, name="cve-refresh", daemon=True).start()
+        return {"started": True, "running": True}
 
     @app.get("/api/projects")
     def list_projects():
